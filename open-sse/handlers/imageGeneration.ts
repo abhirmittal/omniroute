@@ -2948,7 +2948,7 @@ export async function handleCodexImageEdit({
     model,
     provider,
     providerConfig,
-    body: { ...body, n: 1 },
+    body: { ...body, n: isCodexImagesApiModel(model) ? resolveRequestedImageCount(body.n) : 1 },
     credentials,
     log,
     referenceImages,
