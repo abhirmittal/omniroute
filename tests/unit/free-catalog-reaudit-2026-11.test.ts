@@ -429,8 +429,9 @@ test("catalog counts after the re-audit", () => {
   // AI Horde removes one access row and swaps one unique model ID for another.
   // W15 adds one row and restores gpt-oss-20b to the distinct count after OVHcloud retires it.
   // W23 adds ten rows: seven new Merkium model IDs and three Gonka Broker IDs already counted.
-  assert.equal(c.accessRows, 352);
-  assert.equal(c.freeModels, 304);
+  // #19940 adds five documented Gemini Flash access rows and model IDs.
+  assert.equal(c.accessRows, 357);
+  assert.equal(c.freeModels, 309);
 });
 
 test("Z.AI lists three uncapped Flash models in one pool without a token allowance", () => {
