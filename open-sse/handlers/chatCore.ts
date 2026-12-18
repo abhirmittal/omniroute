@@ -34,7 +34,16 @@ export {
   hoistLeadingTextSystemMessages,
   relocateDirectiveOnlyMessages,
 } from "./chatCore/claudeSystemRole.ts";
-import { checkIdempotencyCache, readIdempotencyResponse } from "./chatCore/idempotency.ts";
+import {
+  checkIdempotencyCache,
+  observeWaitingMessagesReplay,
+  readIdempotencyResponse,
+} from "./chatCore/idempotency.ts";
+import {
+  createGeminiMessagesReplayCapacityError,
+  reserveGeminiMessagesReplay,
+  trackGeminiMessagesReplayTurn,
+} from "./chatCore/geminiMessagesReplay.ts";
 import {
   acquireTurnExecutionWithWait,
   createTurnInProgressResult,
@@ -358,7 +367,10 @@ import {
   shouldDeferAntigravityQuotaStateToCaller,
 } from "../services/accountFallback.ts";
 import { resolveRetryAfterHeaderMaxMs } from "../services/upstreamRetryAfter.ts";
-import { saveIdempotencyWithConfiguredWindow } from "@/lib/idempotencyLayer";
+import {
+  getIdempotencyWindowMs,
+  saveIdempotencyWithConfiguredWindow,
+} from "@/lib/idempotencyLayer";
 import { hasMintedPiiTokens } from "../utils/piiTokenVault.ts";
 
 import { computeRequestHash, shouldDeduplicate } from "../services/requestDedup.ts";
@@ -606,6 +618,18 @@ function adoptRefreshedCodexCredentials({
 }
 
 /** Process a chat request through admission, translation, dispatch, and response handling. */
+
+async function messagesReplayIsPrivate(): Promise<boolean> {
+  try {
+    if (isFeatureFlagEnabled("PII_RESPONSE_SANITIZATION")) return true;
+    if (process.env.CREDENTIAL_REDACTION_ENABLED === "true") return true;
+    const settings = await getCachedSettings();
+    return settings.credentialRedactionEnabled === true;
+  } catch {
+    return true;
+  }
+}
+
 async function handleChatCoreInner({
   body,
   modelInfo,
@@ -849,6 +873,11 @@ async function handleChatCoreInner({
   // rather than re-deriving it. (#3821-review LEDGER-6)
   const idempotencyContext = {
     clientRawRequest,
+    geminiMessages: {
+      isPrivate: messagesReplayIsPrivate,
+      disabled: Boolean(isCombo || noLogEnabled || piiTokensMinted || createPiiTransform),
+      forcedConnectionId,
+    },
     provider,
     model,
     comboStrategy,
@@ -871,6 +900,8 @@ async function handleChatCoreInner({
     log,
     traceId,
     signal: clientRawRequest?.signal ?? null,
+    wrapRelease: (release) => trackGeminiMessagesReplayTurn(idempotencyKey, release),
+    onWaiting: () => observeWaitingMessagesReplay(idempotencyKey, idempotencyContext),
   });
   if (turnExecution.acquired === false) {
     const duplicate = createTurnInProgressResult(turnExecution.retryCount);
@@ -3117,6 +3148,11 @@ async function handleChatCoreInner({
     return executionCredentials;
   };
 
+  if (!reserveGeminiMessagesReplay(idempotencyKey)) {
+    trackPendingRequest(model, provider, pendingConnId, false, undefined, pendingRequestOwner ?? pendingRequestId);
+    return createGeminiMessagesReplayCapacityError();
+  }
+
   let onPipelineStreamError: streamFailure.PipelineStreamErrorHandler | null = null;
   let onClientDisconnectFinalize:
     ((event: { reason: string; duration: number }) => boolean) | null = null;
@@ -4149,7 +4185,9 @@ async function handleChatCoreInner({
   }
 
   const streamingTailOutcome = await runStreamingTail({
+    getReplayWindowMs: getIdempotencyWindowMs,
     agentContext,
+    idempotencyKey,
     upstreamHttpSelection,
     geminiPromptCacheMode,
     isScopedGeminiCacheTarget,
