@@ -1,0 +1,1 @@
+- **fix(codex):** native Codex OAuth connections now ignore a persisted `openaiStoreEnabled` opt-in and always send `store: false`; the connection dialog hides the store toggle for OAuth accounts and clears the stale flag on save, so Codex requests no longer fail with `400 Store must be set to false`.
