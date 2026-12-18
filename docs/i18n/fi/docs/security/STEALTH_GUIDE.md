@@ -89,7 +89,7 @@ tilillä, ennen kuin väität niiden vastaavan taustapalvelun selainta.
 
 ## Claude Code Stealth Bundle
 
-Kun `cliCompatMode` on päällä, OmniRoute muotoilee lähtevät Claude -pyynnöt uudelleen siten, että niitä ei voi erottaa `claude-cli` -liikenteestä. Kolme moduulia toimii yhteistyössä:
+When `cliCompatMode` is on, OmniRoute reshapes outgoing Claude requests so they are indistinguishable from `claude-cli` traffic. Kolme moduulia toimii yhteistyössä:
 
 ### `claudeCodeFingerprint.ts`
 
@@ -100,7 +100,7 @@ SHA256(SALT + msg[4] + msg[7] + msg[20] + version)[:3]
 ```
 
 - `FINGERPRINT_SALT = "59cf53e54c78"` (kovakoodattu; vastaa virallista asiakasta)
-- Syötteet: merkit indeksissä 4, 7, 20 ensimmäisen käyttäjäviestin tekstissä + version merkkijono
+- Syötteet: merkit ensimmäisen käyttäjäviestin tekstin indeksissä 4, 7, 20 + version merkkijono
 - Lähtö: 3-merkkinen hex-etuliite
 
 ### `claudeCodeCCH.ts` (Client Content Hash)
@@ -108,7 +108,7 @@ SHA256(SALT + msg[4] + msg[7] + msg[20] + version)[:3]
 Palvelinpuolen eheystarkista virallinen Claude koodi CLI laskee Bun/Zig. OmniRoute reimplementtien kautta `xxhash-wasm` llä:
 
 1. Sarjaa runko `cch=00000;` -paikkamerkillä
-2. Rakenna hash-näkymä kahdella tavallisella tekstikorvauksella tässä järjestyksessä (`hashView()`):
+2. Build the hash view with two plain-text replacements, in this order (`hashView()`):
    - jokaisesta `/"model":"[^"]*"/g` -osumasta tulee `"model":""` — vastaavuus pysähtyy ensimmäiseen `"`, joten arvo, jossa on pakotettu lainausmerkki (`"model":"a\"b"`), tyhjennetään vain tähän lainausmerkkiin asti, kuten asiakas tekee.
    - jokainen `/"max_tokens":\d+,|,?"max_tokens":\d+/g` -osuma poistetaan — vain numeeriset arvot missä tahansa syvyydessä
 3. `xxhash64(view_bytes, seed) & 0xFFFFF`
@@ -122,24 +122,24 @@ Vakiot:
 
 ### `claudeCodeObfuscation.ts`
 
-Lisää Unicoden** nollaleveä puuseppä** (`U+200D`) "herkkien" asiakasnimien ensimmäisen merkin jälkeen, joten ylävirran suodattimet eivät voi grepiä niitä. Oletussanaluettelo:
+Lisää Unicoden** nollaleveä puuseppä** (`U+200D`) after the first character of "sensitive" client names so upstream filters cannot grep them. Oletussanaluettelo:
 
 ```
 opencode, open-code, cline, roo-cline, roo_cline, cursor, windsurf,
 aider, continue.dev, copilot, avante, codecompanion
 ```
 
-Sovelletaan: `system` -lohkot, kaikki `messages[].content` ja `tools[].description` / `tools[].function.description`. Operaattori ohitettava `setSensitiveWords()` kautta.
+Applied to: `system` blocks, all `messages[].content`, and `tools[].description` / `tools[].function.description`. Operaattori ohitettava `setSensitiveWords()` kautta.
 
 ### `claudeCodeCompatible.ts` — `anthropic-compatible-cc-*` palveluntarjoajat
 
-Kolmannen osapuolen Anthropic -releet, jotka hyväksyvät vain "todellisen Claude -koodin" liikenteen:
+For third-party Anthropic relays that only accept "real Claude Code" traffic:
 
-- `CLAUDE_CODE_COMPATIBLE_USER_AGENT = "claude-cli/2.1.280 (external, sdk-cli)"`
-- `CLAUDE_CODE_COMPATIBLE_STAINLESS_PACKAGE_VERSION = "0.112.1"`
-- `CLAUDE_CODE_COMPATIBLE_STAINLESS_RUNTIME_VERSION = "v26.3.0"`
+- `CLAUDE_CODE_COMPATIBLE_USER_AGENT = "claude-cli/2.1.347 (external, sdk-cli)"`
+- `CLAUDE_CODE_COMPATIBLE_STAINLESS_PACKAGE_VERSION = "0.128.0"`
+- `CLAUDE_CODE_COMPATIBLE_STAINLESS_RUNTIME_VERSION = "v26.12.1"`
 - `anthropic-beta = "claude-code-20250219,interleaved-thinking-2025-05-14,effort-2025-11-24"` oletuksena
-- Yhteyskohtainen "Ota redact-thinking beta" -kytkin lisää `redact-thinking-2026-02-12`, kun CC -yhteensopiva ylävirtaan vaatii erityisesti redaktoituja ajatteluvirtoja
+- The per-connection "Enable redact-thinking beta" toggle adds `redact-thinking-2026-02-12` when a CC Compatible upstream specifically requires redacted thinking streams
 - Yhteyskohtainen "Salli yhteenveto ajattelun näyttö" -kytkin tallentaa `providerSpecificData.requestDefaults.summarizeThinking` ja lisää `display: "summarized"` n CC hen Yhteensopivia ajattelupyyntöjä, jotka eivät jo ole määrittäneet näyttötilaa
 - `CONTEXT_1M_BETA_HEADER = "context-1m-2025-08-07"` (Opus/Sonnet 4.x -perhe)
 - Oletuspolku: `/v1/messages?beta=true`
@@ -281,14 +281,16 @@ Kaikki MITM-päätepisteet edellyttävät hallinnan todennusta (`requireCliTools
 
 | Muuttuva            | Oletus                                        |
 | ------------------- | --------------------------------------------- |
-| `CLAUDE_USER_AGENT` | `claude-cli/2.1.280 (external, cli)`          |
-| `CODEX_USER_AGENT`  | `codex-cli/0.155.0 (Windows 10.0.26200; x64)` |
-| `GITHUB_USER_AGENT` | `GitHubCopilotChat/0.54.0`                    |
-| `KIRO_USER_AGENT`   | `AWS-SDK-JS/3.0.0 kiro-ide/1.0.0`             |
+| `CLAUDE_USER_AGENT` | `claude-cli/2.1.347 (external, cli)`          |
+| `CODEX_USER_AGENT`  | `codex-cli/0.177.4 (Windows 10.0.26200; x64)` |
+| `GITHUB_USER_AGENT` | `GitHubCopilotChat/1.0.126`                   |
+| `KIRO_USER_AGENT`   | _(unset; katso huomautus alla)_               |
 | `QODER_USER_AGENT`  | `Qoder-Cli`                                   |
-| `CURSOR_USER_AGENT` | `Cursor/3.4`                                  |
+| `CURSOR_USER_AGENT` | `Cursor/3.34.23`                              |
 
 `open-sse/executors/base.ts::buildHeaders()` kuluttaa dynaamisen haun kautta.** Tyhjennä nämä, kun palveluntarjoajat julkaisevat uusia CLI versioita** — vanhentuneet UA -merkkijonot alkavat hylätä vanhentuneina asiakkaina.
+
+Kiro rakentaa identiteettinsä `open-sse/shared/kiroIdentity.ts` hen (`KiroIDE-<version>-<machineId>`, machineId on tilin tunnisteen hash) ja käyttää `KIRO_USER_AGENT` `open-sse/executors/kiro.ts` ssä vain, kun se nimeää Kiro IDE -version, joka on uudempi kuin nasta. Jos haluat seurata Kiro -version lattian nousua, aseta sen sijaan `KIRO_IDE_VERSION`.
 
 ## CLI-yhteensopivuustilan valitsimet (`.env.example`, osio 13)
 

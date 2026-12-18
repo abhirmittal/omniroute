@@ -495,6 +495,8 @@ Discussões relacionadas: [#7126](https://github.com/cheaper-inference/OmniRoute
 
 > Renomeado em #7274 do `codexSessionAffinityTtlMs` somente do Codex. A chave herdada ainda é aceita como um alias somente leitura; novas configurações devem usar `sessionAffinityTtlMs`. A afinidade agora se aplica a** qualquer** provedor, uma vez que TTL está acima de `0`, não apenas Codex — veja [`docs/architecture/RESILIENCE_GUIDE.md`](../architecture/RESILIENCE_GUIDE.md) → Afinidade de sessão.
 
+> **Qoder e outros provedores.** A configuração é global e o PIN é mantido por provedor, portanto, um TTL acima de `0` também mantém uma conta Qoder para uma sessão. OmniRoute pega a chave da sessão de um cabeçalho de sessão (`x-session-id`, `x-codex-session-id`, `x-omniroute-session`, `x-claude-code-session-id`), do corpo (`metadata.session_id`, `conversation_id`, `session_id`, `prompt_cache_key`) ou então de um hash da primeira mensagem do usuário. Com o TTL em `0` (o padrão), um combo pode enviar cada turno para uma conta Qoder diferente, e um turno que se move para outra conta perde o prompt cache da primeira. No transporte PAT OmniRoute inicia um novo processo `qodercli` para cada solicitação, portanto, o affinity mantém a conta, mas não uma sessão do cliente Qoder. Consulte [Qoder no Guia de Provedores](../getting-started/PROVIDERS-GUIDE.md#qoder-choose-the-credential-transport).
+
 **O que quebra quando fica em 0**
 
 Cada turno de uma conversa Codex multiturno é roteado independentemente pela estratégia de combinação ativa e pode chegar a um** conta diferente por turno** . Isso interrompe a continuidade da sessão upstream/cache de prompt. OmniRoute consulta apenas cabeçalhos de sessão Codex (`x-codex-session-id` / `x-session-id` / `x-omniroute-session`) e campos de corpo como `prompt_cache_key` / `session_id` quando TTL é maior que `0` (`extractSessionAffinityKey` em `src/sse/services/auth.ts`).
@@ -573,7 +575,7 @@ Quando o watchdog inativo é acionado, OmniRoute registra uma linha no formato:
 [STREAM] Idle timeout: no data from codex for 600000ms (model: cx/gpt-5.5)
 ```
 
-Grep para `Idle timeout: no data from` (ou o código `stream_idle_timeout` /nome do erro `StreamIdleTimeoutError`). O segmento do provedor é qualquer OmniRoute usado para essa solicitação (`codex`, outro ID do provedor ou `provider` se for desconhecido). — nem sempre é a string literal `codex`.
+Grep para `Idle timeout: no data from` (ou o código `stream_idle_timeout` /nome do erro `StreamIdleTimeoutError`). O segmento do provedor é qualquer OmniRoute usado para essa solicitação (`codex`, outro ID de provedor ou `provider` se for desconhecido). — nem sempre é a string literal `codex`.
 
 ---
 
